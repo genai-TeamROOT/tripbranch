@@ -89,7 +89,7 @@ jobs:
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
         run: npm run build
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: frontend-dist
           path: frontend/dist
@@ -107,7 +107,7 @@ jobs:
     steps:
       # 저장소를 체크아웃하지 않는다. 이 작업에서 실행되는 것은 아래 AWS CLI
       # 명령뿐이어야 역할 권한이 빌드 의존성에 닿지 않는다.
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: frontend-dist
           path: dist
