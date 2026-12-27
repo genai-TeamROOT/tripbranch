@@ -21,12 +21,21 @@ env:
   S3_BUCKET: ${{ vars.S3_BUCKET }}
   CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}
 
+# 빌드와 배포를 작업 둘로 나눈다. `npm ci`는 수백 개 패키지의 설치 스크립트를
+# 실행하는데, 같은 작업이 AWS 역할을 맡을 수 있으면 패키지 하나만 오염돼도 그
+# 코드가 역할 권한을 그대로 쓴다. 그래서 빌드 작업에는 id-token 권한을 주지 않고,
+# 역할을 맡는 배포 작업은 npm 코드를 하나도 돌리지 않고 빌드 결과물만 올린다.
+#
+# 두 작업 모두 main에서만 돈다. workflow_dispatch는 브랜치를 고를 수 있어서,
+# 이 조건이 없으면 아무 브랜치에서나 운영 배포를 실행할 수 있다. 다만 이 줄은
+# 브랜치에서 지우면 그만이라 실수 방지용이다 — 실제로 막는 건 IAM 역할 신뢰
+# 정책의 `sub`를 refs/heads/main으로 좁히는 쪽이다.
 jobs:
-  deploy:
-    name: Build and deploy to S3 + CloudFront
+  build:
+    name: Build
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
-      id-token: write
       contents: read
     defaults:
       run:
@@ -79,6 +88,29 @@ jobs:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
         run: npm run build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist
+          # 배포 작업이 바로 받아 간다. 오래 남길 이유가 없다.
+          retention-days: 1
+          if-no-files-found: error
+
+  deploy:
+    name: Deploy to S3 + CloudFront
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      # 저장소를 체크아웃하지 않는다. 이 작업에서 실행되는 것은 아래 AWS CLI
+      # 명령뿐이어야 역할 권한이 빌드 의존성에 닿지 않는다.
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist
+          path: dist
 
       - uses: aws-actions/configure-aws-credentials@v4
         with:

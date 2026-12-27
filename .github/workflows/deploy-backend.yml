@@ -23,6 +23,10 @@ env:
 jobs:
   deploy:
     name: Build image and deploy to EC2
+    # workflow_dispatch는 브랜치를 고를 수 있다. 운영 서버에는 main만 올린다.
+    # 브랜치에서 이 줄을 지우면 우회되므로 실수 방지용이고, 실제로 막는 건
+    # IAM 역할 신뢰 정책의 `sub`를 refs/heads/main으로 좁히는 쪽이다.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     # OIDC로 AWS 역할을 맡는다. 공개 저장소라 만료되지 않는 액세스 키를
     # Secrets에 두지 않는다 — 실행할 때마다 짧게 사는 토큰을 받아쓴다.
