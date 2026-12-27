@@ -178,13 +178,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 def create_app() -> FastAPI:
     app = FastAPI(title="TripBranch API", version="0.1.0", lifespan=lifespan)
 
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=settings.resolved_cors_allow_origins,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
-
+    # **요청 제한은 CORS보다 먼저 등록한다.** Starlette는 나중에 등록한 미들웨어가
+    # 바깥을 감싼다. 요청 제한이 바깥에 있으면 여기서 돌려보낸 429가 CORS를 거치지
+    # 않아 Access-Control-Allow-Origin이 빠지고, 브라우저는 429를 읽지 못한 채
+    # 네트워크 오류로만 받는다(2026-12-28 배포본에서 실측). 먼저 등록해 CORS 안쪽에
+    # 두면 429에도 허용 헤더가 붙는다.
     if settings.rate_limit_enabled:
         limiter = RateLimiter(
             max_requests=settings.rate_limit_requests,
@@ -200,7 +198,11 @@ def create_app() -> FastAPI:
             분기하면 모든 요청이 쓸데없이 한 겹을 더 지난다. 설정은 기동 시점에
             정해지고 런타임에 바뀌지 않으므로 여기서 갈라도 된다.
             """
-            if path_is_limited(request.url.path, limited_prefixes):
+            # OPTIONS는 세지 않는다. 브라우저가 실제 요청 전에 자동으로 보내는
+            # 사전 요청이라 LLM을 부르지 않는데, 세면 정상 사용자의 한도를 깎는다.
+            # CORS가 바깥에 있으면 사전 요청은 거기서 응답하고 여기까지 오지 않지만,
+            # 사전 요청 형식이 아닌 OPTIONS는 내려오므로 등록 순서에 기대지 않고 뺀다.
+            if request.method != "OPTIONS" and path_is_limited(request.url.path, limited_prefixes):
                 client = client_key(
                     request.headers.get("x-forwarded-for"),
                     request.client.host if request.client else None,
@@ -222,6 +224,13 @@ def create_app() -> FastAPI:
                     response.headers["Retry-After"] = str(retry_after)
                     return response
             return await call_next(request)
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.resolved_cors_allow_origins,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
     @app.middleware("http")
     async def join_incoming_trace(request: Request, call_next: Any) -> Any:
