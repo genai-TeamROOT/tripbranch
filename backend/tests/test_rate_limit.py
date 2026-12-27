@@ -125,3 +125,47 @@ def test_health_is_not_limited(monkeypatch: pytest.MonkeyPatch) -> None:
     codes = {client.get("/api/health").status_code for _ in range(10)}
 
     assert codes == {200}
+
+
+def test_rate_limited_response_carries_cors_header(monkeypatch: pytest.MonkeyPatch) -> None:
+    """429에도 CORS 허용 헤더가 붙어야 한다.
+
+    화면과 API의 출처가 달라서, 허용 헤더가 없는 응답은 브라우저가 본문을 넘겨주지
+    않는다. 그러면 화면은 "요청이 너무 잦아요" 대신 네트워크 오류만 보게 된다
+    (2026-12-28 배포본에서 실측 — 요청 제한이 CORS 바깥에 등록돼 있었다).
+    """
+    origin = "https://tripbranch.co.kr"
+    monkeypatch.setattr(settings, "cors_allow_origins", origin)
+    monkeypatch.setattr(settings, "rate_limit_enabled", True)
+    monkeypatch.setattr(settings, "rate_limit_requests", 1)
+    client = TestClient(create_app())
+
+    client.post("/api/chat", json={}, headers={"Origin": origin})
+    blocked = client.post("/api/chat", json={}, headers={"Origin": origin})
+
+    assert blocked.status_code == 429
+    assert blocked.headers.get("access-control-allow-origin") == origin
+    assert blocked.json()["error"]["code"] == "rate_limited"
+
+
+def test_options_requests_are_not_counted(monkeypatch: pytest.MonkeyPatch) -> None:
+    """사전 요청(OPTIONS)은 한도를 깎지 않는다.
+
+    브라우저가 실제 요청마다 앞서 보낼 수 있는 확인 요청이라 LLM을 부르지 않는다.
+    세면 정상 사용자가 실제로는 한도의 절반만 쓰게 된다.
+    """
+    origin = "https://tripbranch.co.kr"
+    monkeypatch.setattr(settings, "cors_allow_origins", origin)
+    monkeypatch.setattr(settings, "rate_limit_enabled", True)
+    monkeypatch.setattr(settings, "rate_limit_requests", 2)
+    client = TestClient(create_app())
+
+    preflight_headers = {"Origin": origin, "Access-Control-Request-Method": "POST"}
+    for _ in range(5):
+        assert client.options("/api/chat", headers=preflight_headers).status_code == 200
+    # 사전 요청 형식이 아닌 OPTIONS도 세지 않는다.
+    for _ in range(5):
+        assert client.options("/api/chat").status_code != 429
+
+    codes = [client.post("/api/chat", json={}).status_code for _ in range(2)]
+    assert 429 not in codes
