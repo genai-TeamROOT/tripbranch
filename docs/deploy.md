@@ -41,6 +41,8 @@
 
 1. `backend/Dockerfile`로 이미지를 빌드해 ECR `tripbranch-backend`에 커밋 SHA와
    `latest` 태그로 올린다. CPU 전용 torch와 모델 가중치(ko-sroberta, SigLIP2)가 들어간다.
+   빌드 증명서는 붙이지 않는다(`--provenance=false`) — 붙이면 ECR 항목이 배포마다 3개씩
+   생겨 롤백할 이미지가 남지 않는다(아래 롤백 절).
 2. SSM으로 EC2에 스크립트를 보낸다. 스크립트는 base64로 감싼다 — YAML -> bash ->
    JSON -> 원격 셸 네 단계를 거치며 이스케이프가 깨지기 때문이다.
 3. EC2에서 기존 컨테이너를 지우고 새 이미지를 `--env-file /opt/tripbranch/.env`로
@@ -99,7 +101,7 @@ Variables다. `VITE_*`는 브라우저로 내려가는 공개 값이고 나머�
 | 고정 IP | `api` A 레코드가 가리키는 주소 | |
 | 보안 그룹 | `tripbranch-web-sg` | 인바운드 80·443만 |
 | IAM 인스턴스 프로파일 | `tripbranch-ec2-role` | SSM Core + ECR 읽기 |
-| ECR | `tripbranch-backend` | 수명주기: 최근 이미지 3개 보관(아래 롤백 주의) |
+| ECR | `tripbranch-backend` | 수명주기: 최근 이미지 3개 보관. 배포 하나가 이미지 하나다(아래 롤백) |
 | S3 | `tripbranch-frontend` | 퍼블릭 액세스 차단, CloudFront만 OAC로 읽음 |
 | CloudFront | `E2LCL4VBW4C0JA` | 대체 도메인 `tripbranch.co.kr`, `www.tripbranch.co.kr` |
 | CloudFront OAC | `tripbranch-frontend-oac` | |
@@ -333,22 +335,45 @@ sudo docker exec caddy cat /etc/caddy/Caddyfile
 
 ## 롤백
 
-**ECR에는 직전 배포 이미지가 남지 않는다.** 배포 한 번에 ECR 항목이 3개 생기는데(이미지
-목록, 이미지 본체, 빌드 증명서), 수명주기 규칙이 "최근 3개 보관"이라 매 배포마다 이전
-배포가 지워진다(2026-12-28 확인 — ECR에 최신 배포 하나만 있었다).
+ECR에 **최근 배포 이미지 3개**가 남는다(수명주기 "최근 3개 보관"). 배포 이미지는 커밋
+SHA로 태그된다.
 
-지금 되돌릴 수 있는 곳은 **서버에 받아둔 이미지**뿐이다. 배포 워크플로우가 만든 지
-72시간이 지난 이미지를 지우므로 그 안에서만 가능하다.
+**2026-12-28 #467 이전 배포는 ECR에서 되돌릴 수 없다.** 그전에는 빌드가 증명서를 붙여
+배포 한 번에 ECR 항목이 3개(목록·이미지·증명서) 생겼고, 그래서 매 배포마다 직전 배포가
+지워졌다. #467에서 `--provenance=false`로 바꾼 뒤 첫 배포(`9bc06524`)는 항목 1개만
+생기는 것을 확인했다. 그 뒤 배포 3번이 지나면 남은 3개가 모두 되돌릴 수 있는 이미지가
+된다.
+
+남아 있는 이미지 확인:
 
 ```bash
-sudo docker images | grep tripbranch-backend     # 남아 있는 이미지 확인
-IMAGE=<되돌릴 이미지:태그>
+aws ecr describe-images --region ap-northeast-2 --repository-name tripbranch-backend \
+  --query 'sort_by(imageDetails,&imagePushedAt)[].[imagePushedAt,imageTags[0],imageManifestMediaType]' \
+  --output text
+```
+
+형식이 `application/vnd.docker.distribution.manifest.v2+json`인 것이 되돌릴 수 있는
+배포 이미지다.
+
+서버에서 되돌리기:
+
+```bash
+REGISTRY=577101745292.dkr.ecr.ap-northeast-2.amazonaws.com
+IMAGE=$REGISTRY/tripbranch-backend:<되돌릴 커밋 SHA>
+aws ecr get-login-password --region ap-northeast-2 | sudo docker login --username AWS --password-stdin $REGISTRY
+sudo docker pull "$IMAGE"
 sudo docker rm -f tripbranch-backend
 sudo docker run -d --name tripbranch-backend --restart unless-stopped \
   -p 127.0.0.1:8000:8000 --env-file /opt/tripbranch/.env "$IMAGE"
+curl -fsS http://127.0.0.1:8000/api/health
 ```
 
-서버에도 없으면 되돌릴 커밋을 `main`에 올려 다시 빌드한다(약 6분).
+ECR에 없으면 서버에 받아둔 이미지(`sudo docker images | grep tripbranch-backend`)를 쓴다.
+배포 워크플로우가 만든 지 72시간이 지난 이미지를 지우므로 그 안에서만 남아 있다. 둘 다
+없으면 되돌릴 커밋을 `main`에 올려 다시 빌드한다(약 6분).
+
+**되돌린 상태는 다음 `main` 배포에서 덮어써진다.** 원인을 고친 커밋을 `main`에 올리기
+전까지는 배포를 미룬다.
 
 ## 서버 켜기·끄기
 
