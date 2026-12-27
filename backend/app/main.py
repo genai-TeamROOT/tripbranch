@@ -232,7 +232,6 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
-
     @app.middleware("http")
     async def join_incoming_trace(request: Request, call_next: Any) -> Any:
         """평가 스크립트가 연 trace에 이 요청의 span을 이어 붙인다.
