@@ -87,6 +87,8 @@ jobs:
           VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+          # 비어 있어도 된다 — 사진 버튼을 숨긴다. 그래서 위 필수 변수 검사에 넣지 않는다.
+          VITE_PHOTO_SEARCH_ENABLED: ${{ vars.VITE_PHOTO_SEARCH_ENABLED }}
         run: npm run build
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

@@ -83,6 +83,7 @@ Variables다. `VITE_*`는 브라우저로 내려가는 공개 값이고 나머�
 | `VITE_API_BASE_URL` | `https://api.tripbranch.co.kr/api` | frontend |
 | `VITE_SUPABASE_URL` | Supabase 프로젝트 URL | frontend |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Supabase publishable 키 | frontend |
+| `VITE_PHOTO_SEARCH_ENABLED` | 만들지 않음(사진 버튼 숨김) | frontend |
 
 `VITE_API_BASE_URL` 끝에 `/api`가 붙는다. `VITE_*`는 빌드할 때 번들에 박히므로 값을
 바꾸면 프론트를 다시 배포해야 한다. 백엔드 인스턴스 ID는 변수가 아니라
@@ -428,6 +429,9 @@ Authentication -> URL Configuration.
 없어 일단 껐다. 이미지에는 모델이 들어 있으므로 켤 때는 `.env`에서
 `PLACE_MOOD_ENABLED=true`로 바꾸고 컨테이너를 다시 만들면 된다(위 `.env` 절).
 켠 뒤 메모리를 다시 잰다.
+
+화면의 사진 버튼도 따로 숨겨 두었다. 서버를 켠 뒤 저장소 변수
+`VITE_PHOTO_SEARCH_ENABLED=true`를 추가하고 프론트를 다시 배포해야 버튼이 보인다.
 
 ---
 

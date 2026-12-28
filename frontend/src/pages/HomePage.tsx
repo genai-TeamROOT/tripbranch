@@ -19,6 +19,7 @@ import { ChatComposer } from "../components/chat/ChatComposer";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { AppHeader } from "../components/layout/AppHeader";
 import { usePhotoSimilarSearch } from "../hooks/usePhotoSimilarSearch";
+import { isPhotoSearchEnabled } from "../utils/photoSearch";
 import { beginChatRequest, endChatRequest, wasCancelledByUser } from "../state/chatAbortController";
 import {
   loadLocationSettings,
@@ -489,7 +490,7 @@ export function HomePage() {
         placeholder={text.placeholder}
         language={state.language}
         sendLabel={text.start}
-        onPhotoSelect={handlePhotoSelect}
+        onPhotoSelect={isPhotoSearchEnabled() ? handlePhotoSelect : undefined}
       />
     </main>
   );

@@ -172,7 +172,7 @@ export function ChatComposer({
            한 줄일 때(52px)의 반지름 26px 과 거의 같은 값으로 고정한다. */
         className="flex items-end gap-1 rounded-3xl border border-white bg-white/60 p-1.5 shadow-card backdrop-blur-md"
       >
-        {onPhotoSelect && (
+        {onPhotoSelect ? (
           <PhotoInputButton
             disabled={disabled}
             onSelect={async (file) => {
@@ -181,6 +181,9 @@ export function ChatComposer({
             }}
             onError={setVoiceError}
           />
+        ) : (
+          /* 사진 버튼을 숨기면 예시 문구가 왼쪽 모서리에 붙어서 20px을 비워 둔다. */
+          <div aria-hidden="true" className="w-5 shrink-0" />
         )}
         {/* min-h-10 은 버튼(h-10)과 같은 높이다 — 한 줄일 때 지금과 같은 모양이 된다.
             jsdom 처럼 scrollHeight 가 0인 환경에서도 이 값이 바닥을 잡아준다.

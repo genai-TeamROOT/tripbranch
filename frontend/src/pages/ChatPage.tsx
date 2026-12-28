@@ -24,6 +24,7 @@ import { useAutoScrollToBottom } from "../hooks/useAutoScrollToBottom";
 import { useScrollEdgeButton } from "../hooks/useScrollEdgeButton";
 import { AppHeader } from "../components/layout/AppHeader";
 import { usePhotoSimilarSearch } from "../hooks/usePhotoSimilarSearch";
+import { isPhotoSearchEnabled } from "../utils/photoSearch";
 import { useSavedPlaces } from "../hooks/useSavedPlaces";
 import {
   beginChatRequest,
@@ -588,7 +589,7 @@ export function ChatPage() {
         onCancel={isLoading ? cancelChatRequest : undefined}
         placeholder={state.awaiting_clarification ? text.clarificationComposer : text.composer}
         language={state.language}
-        onPhotoSelect={handlePhotoSelect}
+        onPhotoSelect={isPhotoSearchEnabled() ? handlePhotoSelect : undefined}
       />
     </main>
   );
