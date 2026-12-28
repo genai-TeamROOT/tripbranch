@@ -195,6 +195,8 @@ beforeEach(() => {
   window.history.pushState({}, "", "/");
   // 로컬 .env의 Codex 테스트 좌표가 브라우저 권한 회귀 테스트에 영향을 주지 않게 한다.
   vi.stubEnv("VITE_TEST_DEVICE_LOCATION", "");
+  // 사진 검색 테스트가 버튼을 눌러야 한다. 숨김은 아래 전용 테스트가 값을 바꿔 확인한다.
+  vi.stubEnv("VITE_PHOTO_SEARCH_ENABLED", "true");
   vi.stubGlobal("navigator", {
     geolocation: {
       getCurrentPosition: vi.fn((success: PositionCallback) =>
@@ -739,6 +741,25 @@ test("main recommendation requests location permission before opening chat", asy
 
   resolveFetch?.(streamResponse());
   expect(await screen.findByText("테스트 박물관")).toBeInTheDocument();
+});
+
+/* 운영 서버는 사진 검색을 꺼 두었다. 버튼만 남으면 누를 때마다 오류가 나므로, 켜라고
+   한 배포에서만 보인다(utils/photoSearch.ts). 홈과 채팅이 각각 버튼을 넘겨서 둘 다 본다. */
+test.each([
+  { value: "", visible: false },
+  { value: "false", visible: false },
+  { value: "true", visible: true },
+])("사진 버튼은 켠 배포에서만 보인다 (값: '$value')", async ({ value, visible }) => {
+  vi.stubEnv("VITE_PHOTO_SEARCH_ENABLED", value);
+  const count = visible ? 1 : 0;
+  await renderApp();
+  expect(screen.queryAllByRole("button", { name: "사진 추가" })).toHaveLength(count);
+
+  await userEvent.type(screen.getByPlaceholderText("트리비에게 물어보세요"), "비 오는 날 갈 곳");
+  await userEvent.click(screen.getByRole("button", { name: "추천 시작하기" }));
+  await screen.findByText("테스트 박물관");
+  expect(window.location.pathname).toBe("/chat");
+  expect(screen.queryAllByRole("button", { name: "사진 추가" })).toHaveLength(count);
 });
 
 test("developer start opens dev chat with audit panel", async () => {
